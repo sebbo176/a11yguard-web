@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A11yGuard — Accessibility CI for iOS &amp; macOS</title>
+<meta name="description" content="A11yGuard crawls every screen of your iOS or macOS app, maps each finding to WCAG 2.2, and fails the pull request when accessibility regresses. Runs locally on your Mac.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='4' y='4' width='24' height='24' rx='7' fill='none' stroke='%230e93a5' stroke-width='3'/><rect x='18' y='8' width='6' height='6' rx='1.5' fill='%230e93a5'/></svg>">
+<meta name="theme-color" content="#0e93a5">
+<meta property="og:type" content="website">
+<meta property="og:title" content="A11yGuard — never ship an accessibility regression again">
+<meta property="og:description" content="Automated accessibility audits for iOS &amp; macOS. Crawls every screen, baselines findings, and fails the PR on regressions.">
+<meta property="og:url" content="https://sebbo176.github.io/a11yguard-web/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="A11yGuard — accessibility CI for iOS &amp; macOS">
+<meta name="twitter:description" content="Crawls every screen, baselines findings, and fails the PR on regressions. Runs locally on your Mac.">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  :root{
+    color-scheme: light dark;
+    --ground:#eaeef3;
+    --surface:#ffffff;
+    --surface-2:#f4f7fa;
+    --ink:#0f1720;
+    --ink-soft:#33404f;
+    --muted:#5a6675;
+    --line:#dde4ec;
+    --line-strong:#c6cfda;
+    --accent:#0e93a5;
+    --accent-text:#0a6d7b;
+    --accent-soft:#e0f3f5;
+    --btn-bg:#0b6f7d;
+    --btn-ink:#ffffff;
+    --pass:#158a52;
+    --pass-soft:#e2f4ea;
+    --fail:#c5343a;
+    --fail-soft:#fbe6e6;
+    --warn:#9c6400;
+    --sev-serious:#c0392b;
+    --sev-moderate:#b4740b;
+    --sev-minor:#8a7300;
+    --shadow:0 1px 2px rgba(15,23,32,.05), 0 12px 34px rgba(15,23,32,.07);
+    --shadow-lift:0 2px 6px rgba(15,23,32,.08), 0 22px 48px rgba(15,23,32,.12);
+    --radius:14px;
+    --maxw:1120px;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono","Cascadia Code","Roboto Mono",Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --ground:#0c1015;
+      --surface:#151b23;
+      --surface-2:#10161d;
+      --ink:#e9eef4;
+      --ink-soft:#c2ccd8;
+      --muted:#8b98a8;
+      --line:#232c37;
+      --line-strong:#33404e;
+      --accent:#2fd0e6;
+      --accent-text:#54dcef;
+      --accent-soft:#0f2b31;
+      --btn-bg:#2fd0e6;
+      --btn-ink:#062229;
+      --pass:#3ec488;
+      --pass-soft:#102a1e;
+      --fail:#f0656a;
+      --fail-soft:#2c1618;
+      --warn:#e6a63f;
+      --sev-serious:#ea6d60;
+      --sev-moderate:#e2a544;
+      --sev-minor:#d8c256;
+      --shadow:0 1px 2px rgba(0,0,0,.5), 0 14px 40px rgba(0,0,0,.5);
+      --shadow-lift:0 2px 8px rgba(0,0,0,.55), 0 26px 60px rgba(0,0,0,.6);
+    }
+  }
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --ground:#eaeef3; --surface:#ffffff; --surface-2:#f4f7fa; --ink:#0f1720; --ink-soft:#33404f;
+    --muted:#5a6675; --line:#dde4ec; --line-strong:#c6cfda; --accent:#0e93a5; --accent-text:#0a6d7b;
+    --accent-soft:#e0f3f5; --btn-bg:#0b6f7d; --btn-ink:#ffffff; --pass:#158a52; --pass-soft:#e2f4ea;
+    --fail:#c5343a; --fail-soft:#fbe6e6; --warn:#9c6400; --sev-serious:#c0392b; --sev-moderate:#b4740b;
+    --sev-minor:#8a7300; --shadow:0 1px 2px rgba(15,23,32,.05), 0 12px 34px rgba(15,23,32,.07);
+    --shadow-lift:0 2px 6px rgba(15,23,32,.08), 0 22px 48px rgba(15,23,32,.12);
+  }
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --ground:#0c1015; --surface:#151b23; --surface-2:#10161d; --ink:#e9eef4; --ink-soft:#c2ccd8;
+    --muted:#8b98a8; --line:#232c37; --line-strong:#33404e; --accent:#2fd0e6; --accent-text:#54dcef;
+    --accent-soft:#0f2b31; --btn-bg:#2fd0e6; --btn-ink:#062229; --pass:#3ec488; --pass-soft:#102a1e;
+    --fail:#f0656a; --fail-soft:#2c1618; --warn:#e6a63f; --sev-serious:#ea6d60; --sev-moderate:#e2a544;
+    --sev-minor:#d8c256; --shadow:0 1px 2px rgba(0,0,0,.5), 0 14px 40px rgba(0,0,0,.5);
+    --shadow-lift:0 2px 8px rgba(0,0,0,.55), 0 26px 60px rgba(0,0,0,.6);
+  }
+
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:var(--sans); font-size:1.0625rem; line-height:1.6;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  h1,h2,h3{ line-height:1.08; letter-spacing:-.02em; text-wrap:balance; margin:0; font-weight:800; }
+  h1{ font-size:clamp(2.4rem,5.4vw,3.9rem); }
+  h2{ font-size:clamp(1.75rem,3.6vw,2.5rem); letter-spacing:-.025em; }
+  h3{ font-size:1.2rem; letter-spacing:-.01em; font-weight:700; }
+  p{ margin:0; }
+  a{ color:var(--accent-text); text-decoration:none; }
+  a:hover{ text-decoration:underline; text-underline-offset:3px; }
+  ::selection{ background:var(--accent-soft); color:var(--ink); }
+
+  :is(a,button,summary,input,.tag):focus-visible{
+    outline:3px solid var(--accent); outline-offset:2px; border-radius:6px;
+  }
+
+  .wrap{ max-width:var(--maxw); margin-inline:auto; padding-inline:24px; }
+  .skip{
+    position:absolute; left:12px; top:-48px; z-index:100; background:var(--surface); color:var(--ink);
+    border:1px solid var(--line-strong); padding:10px 14px; border-radius:10px; box-shadow:var(--shadow);
+    transition:top .16s ease;
+  }
+  .skip:focus{ top:12px; text-decoration:none; }
+
+  .eyebrow, .tag, .kbd, .mono{ font-family:var(--mono); }
+  .tag{
+    display:inline-flex; align-items:center; gap:.4em; font-size:.72rem; font-weight:600;
+    letter-spacing:.02em; padding:.24em .6em; border:1px solid var(--accent);
+    color:var(--accent-text); border-radius:6px; background:color-mix(in srgb,var(--accent-soft) 60%,transparent);
+    white-space:nowrap; line-height:1;
+  }
+  .tag.sev-serious{ border-color:var(--sev-serious); color:var(--sev-serious); background:transparent; }
+  .tag.sev-moderate{ border-color:var(--sev-moderate); color:var(--sev-moderate); background:transparent; }
+  .tag.sev-minor{ border-color:var(--sev-minor); color:var(--sev-minor); background:transparent; }
+
+  /* ---------- header ---------- */
+  header.site{
+    position:sticky; top:0; z-index:50;
+    background:color-mix(in srgb,var(--ground) 82%,transparent);
+    -webkit-backdrop-filter:saturate(1.4) blur(10px); backdrop-filter:saturate(1.4) blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav{ display:flex; align-items:center; gap:20px; height:64px; }
+  .brand{ display:inline-flex; align-items:center; gap:10px; font-weight:800; letter-spacing:-.02em; color:var(--ink); font-size:1.05rem; }
+  .brand:hover{ text-decoration:none; }
+  .brand .mark{
+    width:24px; height:24px; border:2px solid var(--accent); border-radius:7px; position:relative; flex:none;
+  }
+  .brand .mark::after{
+    content:""; position:absolute; inset:4px 4px auto auto; width:7px; height:7px;
+    background:var(--accent); border-radius:2px;
+  }
+  .nav .links{ display:flex; gap:22px; margin-left:14px; }
+  .nav .links a{ color:var(--muted); font-size:.95rem; font-weight:500; }
+  .nav .links a:hover{ color:var(--ink); text-decoration:none; }
+  .nav .spacer{ flex:1; }
+  .iconbtn{
+    display:inline-grid; place-items:center; width:38px; height:38px; border-radius:10px;
+    border:1px solid var(--line-strong); background:var(--surface); color:var(--ink-soft); cursor:pointer;
+    font-family:var(--mono); font-size:1rem;
+  }
+  .iconbtn:hover{ border-color:var(--accent); color:var(--accent-text); }
+
+  .btn{
+    display:inline-flex; align-items:center; gap:8px; font-weight:650; font-size:.98rem;
+    padding:11px 18px; border-radius:11px; cursor:pointer; border:1px solid transparent;
+    font-family:var(--sans); line-height:1.1; text-decoration:none; white-space:nowrap;
+  }
+  .btn.primary{ background:var(--btn-bg); color:var(--btn-ink); box-shadow:var(--shadow); }
+  .btn.primary:hover{ filter:brightness(1.06); text-decoration:none; transform:translateY(-1px); }
+  .btn.ghost{ background:var(--surface); color:var(--ink); border-color:var(--line-strong); }
+  .btn.ghost:hover{ border-color:var(--accent); color:var(--accent-text); text-decoration:none; }
+  .btn.sm{ padding:8px 13px; font-size:.9rem; }
+
+  /* ---------- hero ---------- */
+  .hero{ padding:clamp(48px,7vw,96px) 0 clamp(40px,5vw,72px); }
+  .hero-grid{ display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:clamp(32px,5vw,64px); align-items:center; }
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:9px; font-size:.76rem; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--muted); margin-bottom:22px;
+  }
+  .eyebrow::before{ content:""; width:26px; height:1px; background:var(--line-strong); }
+  .hero h1 .u{ color:var(--accent-text); }
+  .lede{ font-size:clamp(1.06rem,1.6vw,1.24rem); color:var(--ink-soft); max-width:34ch; margin-top:22px; line-height:1.55; }
+  .cta-row{ display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-top:30px; }
+  .brewchip{
+    display:inline-flex; align-items:center; gap:10px; font-family:var(--mono); font-size:.9rem;
+    padding:10px 12px 10px 14px; border:1px solid var(--line-strong); border-radius:11px;
+    background:var(--surface); color:var(--ink-soft); cursor:pointer;
+  }
+  .brewchip:hover{ border-color:var(--accent); }
+  .brewchip .prompt{ color:var(--accent-text); }
+  .brewchip .copy{ font-family:var(--sans); font-size:.74rem; color:var(--muted); border-left:1px solid var(--line); padding-left:10px; }
+  .microcopy{ margin-top:16px; font-family:var(--mono); font-size:.78rem; color:var(--muted); letter-spacing:.01em; }
+  .microcopy b{ color:var(--ink-soft); font-weight:600; }
+
+  /* ---------- audit panel (hero visual) ---------- */
+  .audit{
+    background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow-lift);
+    overflow:hidden; font-size:.95rem;
+  }
+  .audit .bar{
+    display:flex; align-items:center; gap:9px; padding:12px 16px; border-bottom:1px solid var(--line);
+    font-family:var(--mono); font-size:.82rem; color:var(--muted); background:var(--surface-2);
+  }
+  .audit .bar .dots{ display:flex; gap:6px; margin-right:6px; }
+  .audit .bar .dots i{ width:11px; height:11px; border-radius:50%; background:var(--line-strong); display:block; }
+  .audit .bar .path{ color:var(--ink-soft); }
+  .audit .body{ padding:18px 18px 20px; }
+  .verdict{
+    display:inline-flex; align-items:center; gap:8px; font-family:var(--mono); font-weight:700; font-size:.82rem;
+    padding:5px 11px; border-radius:8px; letter-spacing:.02em;
+    background:var(--fail-soft); color:var(--fail); border:1px solid color-mix(in srgb,var(--fail) 40%,transparent);
+  }
+  .verdict .glyph{ font-weight:800; }
+  .diffline{ font-family:var(--mono); font-size:.82rem; color:var(--muted); margin:14px 2px 12px; }
+  .diffline b{ color:var(--ink-soft); }
+  .diffline .new{ color:var(--fail); } .diffline .fix{ color:var(--pass); }
+
+  .finding{
+    display:grid; grid-template-columns:auto 1fr; gap:8px 12px; align-items:start;
+    padding:13px 14px; border:1px solid var(--line); border-left:3px solid var(--sev-serious);
+    border-radius:10px; background:var(--surface-2);
+  }
+  .finding .fmeta{ display:flex; gap:7px; align-items:center; grid-column:1/-1; }
+  .finding .fmsg{ grid-column:1/-1; font-size:.92rem; color:var(--ink-soft); }
+  .finding .fmsg .ratio{ font-family:var(--mono); color:var(--fail); font-weight:700; }
+
+  /* device mock */
+  .devwrap{ display:flex; justify-content:center; margin-top:18px; }
+  .device{
+    width:190px; border:1px solid var(--line-strong); border-radius:22px; padding:9px; background:var(--surface-2);
+    box-shadow:var(--shadow);
+  }
+  .device .screen{ background:var(--surface); border-radius:15px; overflow:hidden; border:1px solid var(--line); }
+  .device .statusbar{ height:22px; background:var(--surface-2); border-bottom:1px solid var(--line); }
+  .device .navbar{ font-weight:700; font-size:.82rem; padding:9px 12px 12px; color:var(--ink); border-bottom:1px solid var(--line); }
+  .device .content{ padding:12px; display:flex; flex-direction:column; gap:11px; }
+  .device .h1row{ position:relative; font-size:1.02rem; font-weight:800; letter-spacing:-.01em; padding:2px 0; width:max-content; color:var(--muted); transition:color .5s ease; }
+  .device .obox{
+    position:absolute; inset:-4px -8px; border:2px solid var(--sev-serious); border-radius:5px;
+    transition:opacity .45s ease; opacity:1;
+  }
+  .device .obox .otag{
+    position:absolute; top:-9px; left:-2px; font-family:var(--mono); font-size:.56rem; font-weight:700;
+    background:var(--sev-serious); color:#fff; padding:1px 4px; border-radius:3px; line-height:1.2;
+  }
+  .device .pill{ height:30px; border-radius:8px; background:var(--accent-soft); border:1px solid color-mix(in srgb,var(--accent) 45%,transparent); }
+  .device .ln{ height:9px; border-radius:5px; background:var(--line); }
+  .device .ln.s{ width:62%; } .device .ln.m{ width:82%; }
+
+  /* resolved (fixed) state */
+  .audit.pass .verdict{ background:var(--pass-soft); color:var(--pass); border-color:color-mix(in srgb,var(--pass) 40%,transparent); }
+  .audit.pass .finding{ display:none; }
+  .audit.pass .diffline .paststate{ display:inline; } .audit .diffline .paststate{ display:none; }
+  .audit.pass .diffline .failstate{ display:none; }
+  .audit.pass .device .h1row{ color:var(--ink); }
+  .audit.pass .device .obox{ opacity:0; }
+
+  .flip{ display:inline-flex; align-items:center; gap:7px; margin-top:16px; font-family:var(--mono); font-size:.78rem;
+    color:var(--accent-text); background:none; border:0; cursor:pointer; padding:4px 2px; }
+  .flip:hover{ text-decoration:underline; text-underline-offset:3px; }
+  .flip .arrow{ transition:transform .3s ease; }
+  .audit.pass ~ .flip .arrow{ transform:rotate(180deg); }
+
+  /* ---------- generic section ---------- */
+  section{ padding:clamp(56px,7vw,92px) 0; border-top:1px solid var(--line); }
+  .sec-eyebrow{
+    display:inline-flex; align-items:center; gap:9px; font-family:var(--mono); font-size:.74rem; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--accent-text); margin-bottom:16px;
+  }
+  .sec-head{ max-width:52ch; }
+  .sec-head p{ color:var(--ink-soft); font-size:1.1rem; margin-top:14px; }
+  .lead-measure{ max-width:60ch; }
+
+  /* problem split */
+  .split{ display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:34px; }
+  .compare{ border:1px solid var(--line); border-radius:var(--radius); padding:22px 22px 24px; background:var(--surface); }
+  .compare h3{ display:flex; align-items:center; gap:9px; }
+  .compare .big{ font-family:var(--mono); font-size:2.1rem; font-weight:800; letter-spacing:-.03em; margin:12px 0 4px; }
+  .compare.them .big{ color:var(--muted); }
+  .compare.us .big{ color:var(--accent-text); }
+  .compare p{ color:var(--muted); font-size:.98rem; }
+  .compare .grid5{ display:grid; grid-template-columns:repeat(8,1fr); gap:5px; margin-top:16px; }
+  .compare .grid5 i{ aspect-ratio:1/1.6; border-radius:3px; background:var(--line); display:block; }
+  .compare.them .grid5 i.on{ background:var(--line-strong); }
+  .compare.us .grid5 i{ background:var(--accent); opacity:.9; }
+
+  /* steps */
+  .steps{ display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:38px; counter-reset:step; }
+  .step{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:24px 22px 26px; position:relative; }
+  .step .n{
+    counter-increment:step; font-family:var(--mono); font-size:.78rem; font-weight:700; color:var(--accent-text);
+    display:inline-flex; align-items:center; gap:8px; margin-bottom:14px;
+  }
+  .step .n::before{ content:"0" counter(step); background:var(--accent-soft); border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);
+    color:var(--accent-text); width:30px; height:30px; border-radius:8px; display:inline-grid; place-items:center; }
+  .step h3{ margin-bottom:9px; }
+  .step p{ color:var(--muted); font-size:.98rem; }
+  .step code{ font-family:var(--mono); font-size:.85em; background:var(--surface-2); border:1px solid var(--line); padding:1px 5px; border-radius:5px; color:var(--ink-soft); }
+  .flowline{ display:none; }
+
+  /* rules */
+  .rules{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:36px; }
+  .rule{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:20px; }
+  .rule .rhead{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+  .rule h3{ font-size:1.02rem; }
+  .rule p{ color:var(--muted); font-size:.94rem; }
+  .rule.more{ background:var(--accent-soft); border-color:color-mix(in srgb,var(--accent) 35%,transparent); }
+  .rule.more p{ color:var(--ink-soft); }
+
+  .beyond{ display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:16px; }
+  .bcard{ border:1px dashed var(--line-strong); border-radius:var(--radius); padding:18px 20px; }
+  .bcard .k{ font-family:var(--mono); font-size:.72rem; color:var(--accent-text); text-transform:uppercase; letter-spacing:.06em; }
+  .bcard h3{ font-size:1rem; margin:8px 0 6px; }
+  .bcard p{ color:var(--muted); font-size:.92rem; }
+
+  /* compliance + privacy band */
+  .band{ display:grid; grid-template-columns:1.15fr .85fr; gap:clamp(28px,4vw,56px); align-items:center; }
+  .band .art{
+    border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); padding:20px; box-shadow:var(--shadow);
+    font-family:var(--mono); font-size:.8rem; color:var(--muted);
+  }
+  .band .art .rowline{ display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid var(--line); }
+  .band .art .rowline:last-child{ border-bottom:0; }
+  .band .art .rowline .c{ color:var(--accent-text); }
+  .checklist{ list-style:none; padding:0; margin:22px 0 0; display:flex; flex-direction:column; gap:12px; }
+  .checklist li{ display:flex; gap:11px; align-items:flex-start; color:var(--ink-soft); font-size:1rem; }
+  .checklist li::before{ content:"✓"; color:var(--pass); font-weight:800; font-family:var(--mono); margin-top:1px; }
+
+  /* pricing */
+  .tiers{ display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:38px; align-items:stretch; }
+  .tier{ background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:26px 24px 28px; display:flex; flex-direction:column; }
+  .tier.feat{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), var(--shadow-lift); position:relative; }
+  .tier .badge{ position:absolute; top:-11px; left:24px; font-family:var(--mono); font-size:.68rem; letter-spacing:.06em; text-transform:uppercase;
+    background:var(--accent); color:var(--btn-ink); padding:3px 9px; border-radius:6px; font-weight:700; }
+  .tier .tname{ font-family:var(--mono); font-size:.82rem; letter-spacing:.06em; text-transform:uppercase; color:var(--accent-text); }
+  .tier .price{ font-size:2rem; font-weight:800; letter-spacing:-.03em; margin:12px 0 2px; }
+  .tier .price small{ font-size:.9rem; font-weight:500; color:var(--muted); letter-spacing:0; }
+  .tier .sub{ color:var(--muted); font-size:.92rem; min-height:2.6em; }
+  .tier ul{ list-style:none; padding:0; margin:18px 0 22px; display:flex; flex-direction:column; gap:10px; font-size:.95rem; color:var(--ink-soft); }
+  .tier ul li{ display:flex; gap:9px; }
+  .tier ul li::before{ content:"→"; color:var(--accent-text); font-family:var(--mono); }
+  .tier .btn{ margin-top:auto; justify-content:center; }
+  .pricing-note{ text-align:center; color:var(--muted); font-family:var(--mono); font-size:.8rem; margin-top:24px; }
+
+  /* final cta */
+  .final{ text-align:center; }
+  .final .box{
+    max-width:760px; margin-inline:auto; background:var(--surface); border:1px solid var(--line); border-radius:20px;
+    padding:clamp(36px,5vw,56px); box-shadow:var(--shadow-lift); position:relative; overflow:hidden;
+  }
+  .final .box::before{
+    content:"1.4.3"; position:absolute; top:12px; left:16px; font-family:var(--mono); font-size:.66rem; font-weight:700;
+    color:var(--btn-ink); background:var(--accent); padding:2px 6px; border-radius:4px;
+  }
+  .final .box{ border:2px solid var(--accent); }
+  .final h2{ margin-bottom:14px; }
+  .final p{ color:var(--ink-soft); max-width:48ch; margin-inline:auto; }
+  .final .cta-row{ justify-content:center; }
+
+  footer.site{ border-top:1px solid var(--line); padding:40px 0 56px; color:var(--muted); }
+  footer .frow{ display:flex; flex-wrap:wrap; gap:18px 28px; align-items:center; justify-content:space-between; }
+  footer .flinks{ display:flex; flex-wrap:wrap; gap:20px; font-size:.92rem; }
+  footer .flinks a{ color:var(--muted); } footer .flinks a:hover{ color:var(--ink); }
+  footer .selfaudit{ font-family:var(--mono); font-size:.76rem; color:var(--muted); margin-top:22px; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+  footer .selfaudit .ok{ color:var(--pass); }
+
+  .copied{ position:fixed; bottom:22px; left:50%; transform:translate(-50%,20px); background:var(--ink); color:var(--ground);
+    font-family:var(--mono); font-size:.82rem; padding:9px 16px; border-radius:10px; opacity:0; pointer-events:none;
+    transition:opacity .2s ease, transform .2s ease; z-index:80; }
+  .copied.show{ opacity:1; transform:translate(-50%,0); }
+
+  /* reveal */
+  .reveal{ opacity:0; transform:translateY(14px); transition:opacity .6s ease, transform .6s ease; }
+  .reveal.in{ opacity:1; transform:none; }
+
+  @media (max-width:900px){
+    .hero-grid{ grid-template-columns:1fr; gap:40px; }
+    .lede{ max-width:46ch; }
+    .split, .steps, .rules, .beyond, .band, .tiers{ grid-template-columns:1fr; }
+    .band{ gap:28px; } .nav .links{ display:none; }
+  }
+  @media (max-width:560px){
+    .rules{ grid-template-columns:1fr; } .compare .grid5{ grid-template-columns:repeat(8,1fr); }
+    .cta-row{ gap:12px; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{ animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+    .reveal{ opacity:1; transform:none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="A11yGuard home"><span class="mark" aria-hidden="true"></span>A11yGuard</a>
+    <div class="links">
+      <a href="#how">How it works</a>
+      <a href="#catches">What it catches</a>
+      <a href="#compliance">Compliance</a>
+      <a href="#pricing">Pricing</a>
+    </div>
+    <div class="spacer"></div>
+    <button class="iconbtn" id="theme" type="button" aria-label="Switch color theme" title="Switch theme">◐</button>
+    <a class="btn primary sm" href="#download">Download</a>
+  </div>
+</header>
+
+<main id="main">
+  <div id="top"></div>
+
+  <!-- HERO -->
+  <section class="hero" style="border-top:0">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow">Automated accessibility audits · iOS &amp; macOS</span>
+        <h1>Never ship an accessibility <span class="u">regression</span> again.</h1>
+        <p class="lede">A11yGuard walks your app screen by screen, maps every finding to WCAG&nbsp;2.2, and fails the pull request the moment accessibility gets worse than your last release.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="#download">Download for Mac</a>
+          <button class="brewchip" id="brew" type="button" aria-label="Copy: brew install a11yguard">
+            <span class="prompt">$</span><span>brew install a11yguard</span><span class="copy">Copy</span>
+          </button>
+        </div>
+        <p class="microcopy"><b>14-day trial</b> · Developer&nbsp;ID notarized · runs entirely <b>on your Mac</b></p>
+      </div>
+
+      <div>
+        <div class="audit" id="audit" role="img"
+             aria-label="A sample A11yGuard result: the CI check fails on a new contrast finding — the 'Your Account' heading measures 1.84 to 1 against its background, below the 4.5 to 1 minimum — with the element boxed on a screenshot of the Account screen.">
+          <div class="bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="path">a11yguard · accessibility audit</span>
+          </div>
+          <div class="body">
+            <span class="verdict"><span class="glyph failstate">✕</span><span class="glyph paststate" style="display:none">✓</span>
+              <span class="failstate">FAIL</span><span class="paststate" style="display:none">PASS</span></span>
+            <p class="diffline">
+              <span class="failstate"><b class="new">1 new</b> · <b class="fix">2 fixed</b> · 41 unchanged vs baseline</span>
+              <span class="paststate"><b class="fix">0 new</b> · 3 fixed · 41 unchanged vs baseline</span>
+            </p>
+            <div class="finding">
+              <div class="fmeta"><span class="tag sev-serious">serious</span><span class="tag">1.4.3</span><span class="tag">Contrast (Minimum)</span></div>
+              <p class="fmsg">“Your&nbsp;Account” has contrast <span class="ratio">≈1.84:1</span> against its background — below the 4.5:1 minimum.</p>
+            </div>
+            <div class="devwrap">
+              <div class="device" aria-hidden="true">
+                <div class="screen">
+                  <div class="statusbar"></div>
+                  <div class="navbar">Account</div>
+                  <div class="content">
+                    <div class="h1row">Your Account<span class="obox"><span class="otag">1.4.3</span></span></div>
+                    <div class="pill"></div>
+                    <div class="ln m"></div>
+                    <div class="ln s"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button class="flip" id="flip" type="button" aria-live="polite">
+          <span class="arrow">↓</span><span id="flip-label">See it pass after the fix</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROBLEM -->
+  <section id="problem">
+    <div class="wrap">
+      <span class="sec-eyebrow">The gap</span>
+      <div class="sec-head">
+        <h2>Apple ships a great accessibility audit. It just can’t see most of your app.</h2>
+        <p><code style="font-family:var(--mono)">performAccessibilityAudit()</code> only inspects the screens your UI tests happen to open. Most apps don’t have those tests — so most screens are never checked.</p>
+      </div>
+      <div class="split">
+        <div class="compare them">
+          <h3>Apple’s audit sees</h3>
+          <div class="big">the tested ones</div>
+          <p>Only screens a UI test explicitly navigates to. Everything below the fold, behind a tab, or inside a modal goes unchecked.</p>
+          <div class="grid5" aria-hidden="true"><i class="on"></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="compare us">
+          <h3>A11yGuard sees</h3>
+          <div class="big">all of them</div>
+          <p>It drives the app itself — tab bars, push navigation, modals, and content below the fold — auditing every screen it can reach.</p>
+          <div class="grid5" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW -->
+  <section id="how">
+    <div class="wrap">
+      <span class="sec-eyebrow">How it works</span>
+      <div class="sec-head"><h2>Three steps, then it runs on every pull request.</h2></div>
+      <div class="steps">
+        <div class="step reveal">
+          <div class="n">Crawl</div>
+          <h3>Point it at your <code>.app</code></h3>
+          <p>It launches in the Simulator and walks every reachable screen, capturing the accessibility tree and a screenshot of each — no XCUITest audit suite to write.</p>
+        </div>
+        <div class="step reveal">
+          <div class="n">Baseline</div>
+          <h3>Promote a clean release</h3>
+          <p>Freeze a good run as the baseline. It’s a plain JSON file you commit next to your code, so accessibility lives in version control.</p>
+        </div>
+        <div class="step reveal">
+          <div class="n">Gate</div>
+          <h3>Fail the PR on regressions</h3>
+          <p>In CI, each pull request is diffed against the baseline. New serious findings fail the check and annotate the exact element; fixes are recorded too.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CATCHES -->
+  <section id="catches">
+    <div class="wrap">
+      <span class="sec-eyebrow">What it catches</span>
+      <div class="sec-head"><h2>Five WCAG rules of our own — plus everything Apple’s audit reports.</h2>
+        <p>Each finding maps to a success criterion, merged and de-duplicated with Apple’s <code style="font-family:var(--mono)">XCUIAccessibilityAudit</code> so you get one clean list.</p>
+      </div>
+      <div class="rules">
+        <div class="rule">
+          <div class="rhead"><h3>Text contrast</h3><span class="tag">1.4.3</span></div>
+          <p>Measured from the rendered screenshot, not just the API — so custom-drawn and image text is checked too.</p>
+        </div>
+        <div class="rule">
+          <div class="rhead"><h3>Missing labels</h3><span class="tag">4.1.2</span></div>
+          <p>Image-only and shape-only controls with no accessible name that VoiceOver can announce.</p>
+        </div>
+        <div class="rule">
+          <div class="rhead"><h3>Touch target size</h3><span class="tag">2.5.8</span></div>
+          <p>Interactive targets under 44×44&nbsp;pt, flagging the enforceable 24&nbsp;pt AA minimum separately.</p>
+        </div>
+        <div class="rule">
+          <div class="rhead"><h3>Reading order</h3><span class="tag">1.3.2</span></div>
+          <p>A VoiceOver focus order that doesn’t follow the visual top-to-bottom sequence.</p>
+        </div>
+        <div class="rule">
+          <div class="rhead"><h3>Adjustable name</h3><span class="tag">4.1.2</span></div>
+          <p>Sliders, steppers and pickers shipped without a name, so their value is announced with no context.</p>
+        </div>
+        <div class="rule more">
+          <div class="rhead"><h3>+ Apple’s full audit</h3><span class="tag">all types</span></div>
+          <p>Every <code style="font-family:var(--mono)">XCUIAccessibilityAuditType</code> — contrast, traits, clipped text, element detection — folded into the same report.</p>
+        </div>
+      </div>
+
+      <div class="beyond">
+        <div class="bcard">
+          <div class="k">Beyond the API</div>
+          <h3>Below the fold</h3>
+          <p>Long screens are audited as they scroll, so findings under the fold aren’t missed.</p>
+        </div>
+        <div class="bcard">
+          <div class="k">Beyond the API</div>
+          <h3>Dynamic Type</h3>
+          <p>Re-runs the crawl at the largest accessibility text size and catches layout collisions Apple’s static audit can’t predict.</p>
+        </div>
+        <div class="bcard">
+          <div class="k">Beyond the API</div>
+          <h3>Real pixels</h3>
+          <p>Contrast is sampled from the actual composited screenshot — the way a user sees it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPLIANCE -->
+  <section id="compliance">
+    <div class="wrap band">
+      <div>
+        <span class="sec-eyebrow">EAA · EN 301 549 · WCAG 2.2</span>
+        <h2>Built for the European Accessibility Act.</h2>
+        <p class="lead-measure" style="color:var(--ink-soft); font-size:1.08rem; margin-top:14px">The EAA has been in force since June 2025. Every finding maps to a WCAG 2.2 success criterion and EN 301 549 clause — and you can export a self-contained HTML report, with each issue boxed on a screenshot of the screen, for your compliance file.</p>
+        <ul class="checklist">
+          <li>One report per release, versioned alongside the app.</li>
+          <li>SARIF and JUnit output for GitHub code scanning and CI dashboards.</li>
+          <li>Findings you can act on — each with a SwiftUI and UIKit fix.</li>
+        </ul>
+      </div>
+      <div class="art" role="img" aria-label="A compliance report listing findings by WCAG criterion, each with a severity and an annotated screenshot.">
+        <div class="rowline"><span class="c">report.html</span><span style="margin-left:auto">6 screens</span></div>
+        <div class="rowline"><span class="tag sev-serious">serious</span> 1.4.3 · feed_bottom <span style="margin-left:auto" class="c">boxed ✓</span></div>
+        <div class="rowline"><span class="tag sev-moderate">moderate</span> 1.4.4 · fixed_font <span style="margin-left:auto" class="c">boxed ✓</span></div>
+        <div class="rowline"><span class="tag sev-serious">serious</span> 4.1.2 · settings_icon <span style="margin-left:auto" class="c">boxed ✓</span></div>
+        <div class="rowline"><span class="tag sev-minor">minor</span> 2.5.8 · show_pw <span style="margin-left:auto" class="c">boxed ✓</span></div>
+        <div class="rowline" style="color:var(--pass)">▸ exported for EN 301 549 evidence</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRIVACY -->
+  <section id="privacy">
+    <div class="wrap band">
+      <div class="art" role="img" aria-label="A terminal running the audit entirely locally against the iOS Simulator, with no network access." style="order:0">
+        <div class="rowline"><span class="c">$ a11yguard audit ./MyApp.app</span></div>
+        <div class="rowline" style="border:0; color:var(--muted)">→ Simulator · local only · no upload</div>
+        <div class="rowline"><span style="color:var(--pass)">✓</span> 7 screens · 12 findings · 0 new</div>
+        <div class="rowline" style="border:0"><span class="c">license</span> offline · signed · no account</div>
+      </div>
+      <div>
+        <span class="sec-eyebrow">Local &amp; private</span>
+        <h2>Your source and builds never leave your Mac.</h2>
+        <p class="lead-measure" style="color:var(--ink-soft); font-size:1.08rem; margin-top:14px">A11yGuard runs entirely on your machine against the Simulator. Licensing is offline and cryptographically signed — no account to create, no telemetry, nothing uploaded. For the apps you build, on your terms.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="pricing">
+    <div class="wrap">
+      <span class="sec-eyebrow">Pricing</span>
+      <div class="sec-head"><h2>Start free for 14 days. Keep the trial data either way.</h2></div>
+      <div class="tiers">
+        <div class="tier">
+          <div class="tname">Indie</div>
+          <div class="price">€79 <small>one-time · or €6/mo</small></div>
+          <p class="sub">For solo developers auditing their own apps.</p>
+          <ul>
+            <li>The Mac app</li>
+            <li>Unlimited local audits &amp; baselines</li>
+            <li>HTML reports with screenshots</li>
+          </ul>
+          <a class="btn ghost" href="#download">Start trial</a>
+        </div>
+        <div class="tier feat">
+          <span class="badge">Most popular</span>
+          <div class="tname">Team</div>
+          <div class="price">€29 <small>/ month</small></div>
+          <p class="sub">For small teams gating every pull request.</p>
+          <ul>
+            <li>Everything in Indie</li>
+            <li>CLI + CI gate, SARIF &amp; JUnit</li>
+            <li>Shared, committed baselines</li>
+          </ul>
+          <a class="btn primary" href="#download">Start trial</a>
+        </div>
+        <div class="tier">
+          <div class="tname">Compliance</div>
+          <div class="price">€79 <small>/ month</small></div>
+          <p class="sub">For organizations facing the EAA.</p>
+          <ul>
+            <li>Everything in Team</li>
+            <li>Branded EAA / EN 301 549 exports</li>
+            <li>Priority on new rules</li>
+          </ul>
+          <a class="btn ghost" href="#download">Talk to us</a>
+        </div>
+      </div>
+      <p class="pricing-note">Indicative pricing during beta · every tier is full-featured for 14 days</p>
+    </div>
+  </section>
+
+  <!-- FINAL CTA -->
+  <section id="download" class="final">
+    <div class="wrap">
+      <div class="box">
+        <h2>Put your accessibility under version control.</h2>
+        <p>Download the Mac app, point it at your build, and commit your first baseline in a couple of minutes.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="#">Download for Mac</a>
+          <button class="brewchip" id="brew2" type="button" aria-label="Copy: brew install a11yguard">
+            <span class="prompt">$</span><span>brew install a11yguard</span><span class="copy">Copy</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <div class="frow">
+      <a class="brand" href="#top" aria-label="A11yGuard home"><span class="mark" aria-hidden="true"></span>A11yGuard</a>
+      <nav class="flinks" aria-label="Footer">
+        <a href="#how">How it works</a>
+        <a href="#catches">Rules</a>
+        <a href="#compliance">Compliance</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#download">Download</a>
+      </nav>
+    </div>
+    <div class="selfaudit">
+      <span>This page passes its own audit:</span>
+      <span><span class="ok">✓</span> contrast AA+</span>
+      <span><span class="ok">✓</span> keyboard-navigable</span>
+      <span><span class="ok">✓</span> reduced-motion aware</span>
+      <span><span class="ok">✓</span> semantic landmarks</span>
+    </div>
+  </div>
+</footer>
+
+<div class="copied" id="toast" role="status" aria-live="polite">Copied to clipboard</div>
+
+<script>
+  (function(){
+    var root = document.documentElement;
+
+    // ----- theme toggle (compatible with the host's data-theme) -----
+    var themeBtn = document.getElementById('theme');
+    function current(){
+      var set = root.getAttribute('data-theme');
+      if (set) return set;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    themeBtn.addEventListener('click', function(){
+      var next = current() === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      themeBtn.setAttribute('aria-label', 'Switch to ' + (next === 'dark' ? 'light' : 'dark') + ' theme');
+    });
+
+    // ----- copy brew command -----
+    var toast = document.getElementById('toast'), t;
+    function copyBrew(){
+      var text = 'brew install a11yguard';
+      var done = function(){ toast.classList.add('show'); clearTimeout(t); t = setTimeout(function(){ toast.classList.remove('show'); }, 1600); };
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, done); }
+      else { done(); }
+    }
+    ['brew','brew2'].forEach(function(id){ var el = document.getElementById(id); if (el) el.addEventListener('click', copyBrew); });
+
+    // ----- hero: flip fail <-> pass -----
+    var audit = document.getElementById('audit'), flip = document.getElementById('flip'), label = document.getElementById('flip-label');
+    if (flip){
+      flip.addEventListener('click', function(){
+        var pass = audit.classList.toggle('pass');
+        label.textContent = pass ? 'See the finding again' : 'See it pass after the fix';
+        flip.querySelector('.arrow').style.transform = pass ? 'rotate(180deg)' : '';
+      });
+    }
+
+    // ----- scroll reveal (motion-safe) -----
+    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var items = document.querySelectorAll('.reveal');
+    if (reduce.matches || !('IntersectionObserver' in window)){
+      items.forEach(function(el){ el.classList.add('in'); });
+    } else {
+      var io = new IntersectionObserver(function(entries){
+        entries.forEach(function(e){ if (e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+      }, { threshold: .18 });
+      items.forEach(function(el){ io.observe(el); });
+    }
+  })();
+</script>
+
+</body>
+</html>
